@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { sql, inr, today } from '@/lib/db';
 import { loadGroup } from '@/lib/engine';
 import { fromPaise } from '@/lib/split.mjs';
-import { finalizeGroup, reopenGroup } from '@/app/actions';
+import { finalizeGroup, finalizeDate, reopenGroup } from '@/app/actions';
 import { Head } from '@/components/ui';
 import Confirm from '@/components/Confirm';
 
@@ -24,6 +24,7 @@ export default async function Distribution({ searchParams }) {
         <div><label className="lbl">Date</label><input type="date" name="d" defaultValue={d} className="inp" /></div>
         <button className="btn-o">Open date</button>
       </form>
+      {data.filter((L) => !L.g.finalized).length > 0 && (<form action={finalizeDate} className="mb-4"><input type="hidden" name="date" value={d} /><Confirm msg="Finalize ALL open groups for this date and save earnings to employee accounts?">Finalize all open groups for {d}</Confirm></form>)}
       {+na.n > 0 && <p className="mb-3 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">{na.n} active employee(s) are not assigned to any group on this date. <Link className="underline" href={`/assign?d=${d}`}>Review assignments</Link></p>}
       {!data.length && <p className="text-sm text-slate-500">No groups for this date.</p>}
       <div className="space-y-4">

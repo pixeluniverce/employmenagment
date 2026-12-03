@@ -1,9 +1,10 @@
 'use server';
-import { sql } from '@/lib/db';
-import { cookies } from 'next/headers';
+import { sql, today } from '@/lib/db';
+import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
-import { token } from '@/lib/auth';
+import { token, cookieOpts } from '@/lib/auth';
+import { signEmp, hashPw, checkPw, tempPw } from '@/lib/crypto.mjs';
 import { balances } from '@/lib/data';
 import { loadGroup } from '@/lib/engine';
 import { fromPaise } from '@/lib/split.mjs';
@@ -15,14 +16,42 @@ const n = (f, k) => Number(f.get(k) || 0);
 const ST = ['Present', 'Half Day', 'Absent', 'Leave'];
 const audit = (a, d) => sql`insert into audit_logs(action,detail) values(${a},${d})`;
 
-export async function login(f) {
+const ipOf = () => (headers().get('x-forwarded-for') || '').split(',')[0].trim();
+// Rate limit: 5 wrong passwords per login id in 15 minutes. If the table is missing (update.sql not run) the limit is skipped, never blocking the admin.
+async function blocked(id) { try { const [r] = await sql`select count(*)::int n from login_attempts where username=${id} and created_at>now()-interval '15 minutes'`; return r.n >= 5; } catch { return false; } }
+async function failed(id) { try { await sql`delete from login_attempts where created_at<now()-interval '1 day'`; await sql`insert into login_attempts(username,ip) values(${id},${ipOf()})`; } catch {} }
+async function cleared(id) { try { await sql`delete from login_attempts where username=${id}`; } catch {} }
+
+export async function login(f) { // admin
+  const id = '__admin__';
+  if (await blocked(id)) redirect('/login?t=admin&e=2');
   if (process.env.ADMIN_PASSWORD && process.env.SESSION_SECRET && s(f, 'password') === process.env.ADMIN_PASSWORD) {
-    cookies().set('sess', token(), { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', maxAge: 2592000, path: '/' });
+    await cleared(id);
+    cookies().set('sess', token(), cookieOpts(30));
+    cookies().delete('esess');
     redirect('/');
   }
-  redirect('/login?e=1');
+  await failed(id);
+  redirect('/login?t=admin&e=1');
 }
-export async function logout() { cookies().delete('sess'); redirect('/login'); }
+export async function loginEmployee(f) {
+  const id = s(f, 'username').toLowerCase(), pw = String(f.get('password') ?? '');
+  if (!id || !pw || !process.env.SESSION_SECRET) redirect('/login?e=1');
+  if (await blocked(id)) redirect('/login?e=2');
+  let u;
+  try {
+    [u] = await sql`select l.employee_id, l.password_hash, l.pw_version, l.active, e.active eactive from employee_logins l join employees e on e.id=l.employee_id
+      where lower(l.username)=${id} or e.mobile=${id} order by (lower(l.username)=${id}) desc limit 1`;
+  } catch { redirect('/login?e=3'); }
+  const good = checkPw(pw, u ? u.password_hash : 'x:y') && u && u.active && u.eactive;
+  if (!good) { await failed(id); redirect('/login?e=1'); }
+  await cleared(id);
+  await sql`update employee_logins set last_login=now() where employee_id=${u.employee_id}`;
+  cookies().set('esess', signEmp(u.employee_id, u.pw_version), cookieOpts(7));
+  cookies().delete('sess');
+  redirect('/me');
+}
+export async function logout() { cookies().delete('sess'); cookies().delete('esess'); redirect('/login'); }
 
 // ---------- employees & permanent groups ----------
 export async function addEmployee(f) {
@@ -154,20 +183,64 @@ export async function deleteBatch(f) {
 }
 
 // ---------- distribution: finalize / reopen ----------
-export async function finalizeGroup(f) {
-  ok();
-  const id = n(f, 'id');
+async function doFinalize(id) {
   const L = await loadGroup(id);
   if (!L.g || L.g.finalized) return;
   const poolStr = fromPaise(L.poolPaise);
   await sql.transaction((t) => [
-    ...L.split.rows.map((x) => t`insert into employee_daily_distributions(daily_group_id,employee_id,work_date,pool,status,weight,share)
-      values(${id},${x.employee_id},${L.g.d}::date,${poolStr},${x.status},${x.weight},${fromPaise(x.paise)})`),
+    ...L.split.rows.map((x) => t`insert into employee_daily_distributions(daily_group_id,employee_id,work_date,pool,status,weight,share,cycle)
+      select ${id}::int, ${x.employee_id}::int, ${L.g.d}::date, ${poolStr}::numeric, ${x.status}::text, ${x.weight}::numeric, ${fromPaise(x.paise)}::numeric, e.cycle_no
+      from employees e where e.id=${x.employee_id}`),
     t`update daily_groups set finalized=true, finalized_at=now(), pool=${poolStr}, undistributed=${fromPaise(L.split.undistributed)} where id=${id} and not finalized`,
     t`insert into audit_logs(action,detail) values('finalize',${`group ${L.g.name} ${L.g.d} pool ${poolStr} undistributed ${fromPaise(L.split.undistributed)}`})`,
   ]);
+}
+export async function finalizeGroup(f) { ok(); await doFinalize(n(f, 'id')); done(); }
+export async function finalizeDate(f) {
+  ok();
+  const ids = await sql`select id from daily_groups where work_date=${s(f,'date')}::date and not finalized order by id`;
+  for (const { id } of ids) await doFinalize(id);
   done();
 }
+// Admin edit of a saved production batch (only while its group is not finalized). Unchanged items keep their saved rate.
+export async function updateBatch(f) {
+  ok();
+  const id = n(f, 'id');
+  let rows = [];
+  try { rows = JSON.parse(s(f, 'rows')); } catch {}
+  rows = rows.filter((r) => r.item_id && +r.qty > 0);
+  if (!id || !rows.length) return { ok: false, msg: 'Add at least one item with a quantity.' };
+  const r = await sql`with chk as (select b.id from production_batches b join daily_groups g on g.id=b.daily_group_id where b.id=${id} and not g.finalized),
+      old as (select distinct on (item_id) item_id, rate from production_batch_items where batch_id=${id}),
+      del as (delete from production_batch_items where batch_id in (select id from chk) returning 1),
+      upd as (update production_batches set notes=${s(f,'notes')} where id in (select id from chk) returning id)
+    insert into production_batch_items(batch_id,item_id,qty,rate,amount)
+    select chk.id, r.item_id, r.qty, coalesce(o.rate,i.rate), round(r.qty*coalesce(o.rate,i.rate),2)
+    from chk cross join jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) as r(item_id int, qty numeric)
+    join items i on i.id=r.item_id left join old o on o.item_id=r.item_id returning id`;
+  if (!r.length) return { ok: false, msg: 'This group is finalized and locked. Reopen it on Earnings Distribution first.' };
+  await audit('batch_edit', `batch ${id} edited`);
+  done();
+  return { ok: true, msg: 'Production updated.' };
+}
+// Close the employee's current period: record remaining balance as a final payment, save a history row, start next period at 0.
+export async function closeCycle(f) {
+  ok();
+  const id = n(f, 'id');
+  const [b] = await balances(id);
+  if (!b) return;
+  if (b.balance < 0) redirect(`/employees/${id}?err=` + encodeURIComponent('This employee has taken more advances than earned (negative balance). Recover or settle that before closing the period.'));
+  const fin = b.balance, finStr = fin.toFixed(2), d = today();
+  await sql.transaction((t) => [
+    ...(fin > 0 ? [t`insert into employee_payments(employee_id,tx_date,amount,method,reference,notes,cycle) values(${id},${d}::date,${finStr},'Cash','Settlement',${`Final settlement, period ${b.cycle_no} closed`},${b.cycle_no})`] : []),
+    t`insert into employee_cycles(employee_id,cycle_no,closed_on,earned,advances,paid,final_payment) values(${id},${b.cycle_no},${d}::date,${b.earned.toFixed(2)},${b.adv.toFixed(2)},${(b.paid + fin).toFixed(2)},${finStr})`,
+    t`update employees set cycle_no = cycle_no + 1 where id=${id}`,
+    t`insert into audit_logs(action,detail) values('close_period',${`employee ${id} period ${b.cycle_no} closed, final payment ${finStr}`})`,
+  ]);
+  done();
+  redirect(`/employees/${id}`);
+}
+
 export async function reopenGroup(f) {
   ok();
   const id = n(f, 'id');
@@ -183,7 +256,8 @@ export async function reopenGroup(f) {
 export async function addAdvance(f) {
   ok();
   if (n(f, 'amount') <= 0) return;
-  await sql`insert into employee_advances(employee_id,tx_date,amount,method,reference,notes) values(${n(f,'employee_id')},${s(f,'date')},${n(f,'amount')},${s(f,'method')},${s(f,'reference')},${s(f,'notes')})`;
+  await sql`insert into employee_advances(employee_id,tx_date,amount,method,reference,notes,cycle)
+    select e.id, ${s(f,'date')}::date, ${n(f,'amount')}::numeric, ${s(f,'method')}::text, ${s(f,'reference')}::text, ${s(f,'notes')}::text, e.cycle_no from employees e where e.id=${n(f,'employee_id')}`;
   done();
 }
 export async function deleteAdvance(f) { ok(); const id = n(f, 'id'); await sql`delete from employee_advances where id=${id}`; await audit('advance_delete', `id ${id}`); done(); }
@@ -194,7 +268,8 @@ export async function addPayment(f) {
   const [b] = await balances(emp);
   if (b && amt > b.balance && f.get('allow_over') !== 'on')
     redirect('/payments?err=' + encodeURIComponent(`Payment ₹${amt} is more than the pending balance ₹${b.balance.toFixed(2)}. Tick "Allow overpayment" to confirm.`));
-  await sql`insert into employee_payments(employee_id,tx_date,amount,method,reference,notes) values(${emp},${s(f,'date')},${amt},${s(f,'method')},${s(f,'reference')},${s(f,'notes')})`;
+  await sql`insert into employee_payments(employee_id,tx_date,amount,method,reference,notes,cycle)
+    select e.id, ${s(f,'date')}::date, ${amt}::numeric, ${s(f,'method')}::text, ${s(f,'reference')}::text, ${s(f,'notes')}::text, e.cycle_no from employees e where e.id=${emp}`;
   done();
 }
 export async function deletePayment(f) { ok(); const id = n(f, 'id'); await sql`delete from employee_payments where id=${id}`; await audit('payment_delete', `id ${id}`); done(); }
@@ -202,7 +277,55 @@ export async function deletePayment(f) { ok(); const id = n(f, 'id'); await sql`
 // ---------- settings (affect only FUTURE finalizations) ----------
 export async function saveSettings(f) {
   ok();
-  const kv = [['business_name', s(f, 'business_name') || 'Mahadev Cement Product'], ['weight_present', String(n(f, 'weight_present') || 1)], ['weight_half', String(n(f, 'weight_half'))]];
+  const kv = [['weight_present', String(n(f, 'weight_present') || 1)], ['weight_half', String(n(f, 'weight_half'))]];
   await sql.transaction((t) => kv.map(([k, v]) => t`insert into business_settings(key,value) values(${k},${v}) on conflict (key) do update set value=excluded.value`));
   done();
+}
+
+// ---------- employee app logins (admin only) ----------
+const slip = (e, pw) => ({ id: e.id, name: e.name, code: e.code, username: e.code.toLowerCase(), password: pw });
+export async function createLogin(f) { // create OR reset
+  ok();
+  const [e] = await sql`select id, code, name from employees where id=${n(f, 'id')}`;
+  if (!e) return { ok: false, msg: 'Employee not found.' };
+  const pw = s(f, 'password') || tempPw();
+  if (pw.length < 4) return { ok: false, msg: 'Password must be at least 4 characters.' };
+  await sql`insert into employee_logins(employee_id,username,password_hash,must_change) values(${e.id},${e.code.toLowerCase()},${hashPw(pw)},true)
+    on conflict (employee_id) do update set password_hash=excluded.password_hash, must_change=true, active=true, pw_version=employee_logins.pw_version+1`;
+  await audit('login_set', `employee ${e.code}`);
+  done();
+  return { ok: true, rows: [slip(e, pw)] };
+}
+export async function toggleLogin(f) {
+  ok();
+  await sql`update employee_logins set active = not active, pw_version = pw_version + 1 where employee_id=${n(f, 'id')}`;
+  await audit('login_toggle', `employee id ${n(f, 'id')}`);
+  done();
+}
+export async function createAllLogins() {
+  ok();
+  const emps = await sql`select e.id, e.code, e.name from employees e where e.active and not exists (select 1 from employee_logins l where l.employee_id=e.id) order by e.id`;
+  if (!emps.length) return { ok: true, rows: [] };
+  const rows = emps.map((e) => slip(e, tempPw()));
+  await sql.transaction((t) => rows.map((r) => t`insert into employee_logins(employee_id,username,password_hash,must_change) values(${r.id},${r.username},${hashPw(r.password)},true) on conflict (employee_id) do nothing`));
+  await audit('login_bulk', `${rows.length} logins created`);
+  done();
+  return { ok: true, rows };
+}
+
+// ---------- company profile and logo ----------
+export async function saveCompany(f) {
+  ok();
+  const kv = [['business_name', s(f, 'business_name') || 'Mahadev Cement Product'], ['company_address', s(f, 'company_address')], ['company_phone', s(f, 'company_phone')],
+    ['company_email', s(f, 'company_email')], ['company_gstin', s(f, 'company_gstin')], ['company_footer', s(f, 'company_footer')]];
+  const logo = s(f, 'logo');
+  if (f.get('remove_logo') === 'on') kv.push(['logo', ''], ['logo_v', '']);
+  else if (logo) {
+    if (!/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(logo) || logo.length > 800000) return;
+    kv.push(['logo', logo], ['logo_v', String(Date.now())]);
+  }
+  await sql.transaction((t) => kv.map(([k, v]) => t`insert into business_settings(key,value) values(${k},${v}) on conflict (key) do update set value=excluded.value`));
+  await audit('company_saved', 'company profile updated');
+  done();
+  redirect('/settings?saved=1');
 }

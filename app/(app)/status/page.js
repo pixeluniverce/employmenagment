@@ -1,7 +1,7 @@
 import { sql } from '@/lib/db';
 import { Head } from '@/components/ui';
 
-const tables = ['business_settings', 'employee_groups', 'employees', 'items', 'item_rate_history', 'daily_groups', 'daily_group_members', 'production_batches', 'production_batch_items', 'employee_daily_distributions', 'employee_advances', 'employee_payments', 'audit_logs'];
+const tables = ['business_settings', 'employee_groups', 'employees', 'items', 'item_rate_history', 'daily_groups', 'daily_group_members', 'production_batches', 'production_batch_items', 'employee_daily_distributions', 'employee_advances', 'employee_payments', 'employee_cycles', 'audit_logs', 'employee_logins', 'login_attempts'];
 
 export default async function Status() {
   const env = ['DATABASE_URL', 'ADMIN_PASSWORD', 'SESSION_SECRET'].map((k) => [k, process.env[k] ? 'set' : 'MISSING']);
@@ -16,6 +16,7 @@ export default async function Status() {
   try {
     const cols = (await sql`select column_name from information_schema.columns where table_name='employees'`).map((c) => c.column_name);
     checks.push(['employees has perm_group_id', cols.includes('perm_group_id') ? 'OK' : 'NO: this is the OLD employees table. Run reset_all.sql, then schema.sql']);
+    checks.push(['employees has cycle_no (period feature)', cols.includes('cycle_no') ? 'OK' : 'NO: run migrate_v2.sql in Neon']);
   } catch (e) { checks.push(['employees columns', 'FAILED: ' + e.message]); }
   return (
     <>

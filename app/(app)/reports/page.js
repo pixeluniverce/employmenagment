@@ -2,6 +2,7 @@ import { sql, inr, today } from '@/lib/db';
 import { Head } from '@/components/ui';
 import PrintBtn from '@/components/PrintBtn';
 import { empSummary } from '@/lib/report';
+import CompanyHeader from '@/components/CompanyHeader';
 
 export default async function Reports({ searchParams }) {
   const m = /^\d{4}-\d{2}$/.test(searchParams.m || '') ? searchParams.m : today().slice(0, 7);
@@ -21,6 +22,7 @@ export default async function Reports({ searchParams }) {
   const Tbl = ({ h, children }) => (<div className="card overflow-x-auto p-0"><table className="tbl"><thead><tr>{h.map((x) => (<th key={x}>{x}</th>))}</tr></thead><tbody>{children}</tbody></table></div>);
   return (
     <>
+      <CompanyHeader />
       <Head t={`Monthly settlement and reports: ${m}`}>
         <PrintBtn />
         <a className="btn-o no-print" href={`/reports/csv?m=${m}`}>Export Excel (CSV)</a>

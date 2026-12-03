@@ -11,6 +11,7 @@ create table if not exists employees(
   joining_date date default current_date, notes text,
   active boolean not null default true,
   perm_group_id int references employee_groups(id) on delete set null,
+  cycle_no int not null default 1,
   opening_balance numeric(12,2) not null default 0,
   created_at timestamptz not null default now());
 create table if not exists items(
@@ -49,17 +50,26 @@ create table if not exists employee_daily_distributions(
   employee_id int not null references employees(id),
   work_date date not null, pool numeric(14,2) not null,
   status text not null, weight numeric(6,2) not null, share numeric(14,2) not null,
+  cycle int not null default 1,
   created_at timestamptz not null default now(), unique (daily_group_id, employee_id));
 create table if not exists employee_advances(
   id serial primary key, employee_id int not null references employees(id),
   tx_date date not null, amount numeric(12,2) not null check (amount > 0),
   method text not null default 'Cash', reference text, notes text,
+  cycle int not null default 1,
   created_at timestamptz not null default now());
 create table if not exists employee_payments(
   id serial primary key, employee_id int not null references employees(id),
   tx_date date not null, amount numeric(12,2) not null check (amount > 0),
   method text not null default 'Cash', reference text, notes text,
+  cycle int not null default 1,
   created_at timestamptz not null default now());
+create table if not exists employee_cycles(
+  id serial primary key, employee_id int not null references employees(id),
+  cycle_no int not null, closed_on date not null,
+  earned numeric(14,2) not null, advances numeric(14,2) not null, paid numeric(14,2) not null,
+  final_payment numeric(14,2) not null default 0,
+  created_at timestamptz not null default now(), unique (employee_id, cycle_no));
 create table if not exists audit_logs(
   id serial primary key, action text not null, detail text, created_at timestamptz not null default now());
 create index if not exists ix_dgm_emp on daily_group_members(employee_id, work_date);
@@ -71,3 +81,12 @@ create index if not exists ix_pbi_item on production_batch_items(item_id);
 create index if not exists ix_edd_emp on employee_daily_distributions(employee_id, work_date);
 create index if not exists ix_adv_emp on employee_advances(employee_id, tx_date);
 create index if not exists ix_pay_emp on employee_payments(employee_id, tx_date);
+create table if not exists employee_logins(
+  employee_id int primary key references employees(id) on delete cascade,
+  username text not null unique, password_hash text not null,
+  must_change boolean not null default true, active boolean not null default true,
+  pw_version int not null default 1, last_login timestamptz, created_at timestamptz not null default now());
+create table if not exists login_attempts(
+  id serial primary key, username text not null, ip text, created_at timestamptz not null default now());
+create index if not exists ix_login_attempts on login_attempts(username, created_at);
+insert into business_settings(key,value) values ('company_address',''),('company_phone',''),('company_email',''),('company_gstin',''),('company_footer','') on conflict (key) do nothing;

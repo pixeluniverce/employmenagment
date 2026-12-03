@@ -20,8 +20,9 @@ export default async function Dashboard() {
     sql`select b.id, g.work_date::text d, g.name, sum(i.amount) a from production_batches b join daily_groups g on g.id=b.daily_group_id join production_batch_items i on i.batch_id=b.id group by b.id, g.work_date, g.name order by b.id desc limit 5`,
     balances(),
   ]);
+  const [uf] = await sql`select count(*) n from daily_groups g where not g.finalized and exists (select 1 from production_batches b where b.daily_group_id=g.id)`;
   const pending = emps.reduce((s, e) => s + e.balance, 0);
-  const top = [...emps].sort((a, b) => b.earned - a.earned).slice(0, 5);
+  const top = [...emps].sort((a, b) => b.lifetime - a.lifetime).slice(0, 5);
   const max = Math.max(1, ...daily.map((x) => +x.a));
   const List = ({ rows }) => (<table className="tbl"><tbody>{rows.map((r, i) => (<tr key={i}><td>{r.d}</td><td>{r.name}</td><td className="text-right">{inr(r.amount ?? r.a)}</td></tr>))}{!rows.length && <tr><td className="text-slate-500">Nothing yet</td></tr>}</tbody></table>);
   return (
@@ -35,6 +36,7 @@ export default async function Dashboard() {
         <Link href="/payments" className="btn-o">Record payment</Link>
         <Link href="/reports" className="btn-o">Reports</Link>
       </Head>
+      {+uf.n > 0 && <p className="mb-4 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">{uf.n} group(s) have production but are not finalized. Earnings reach employee accounts only after <Link className="underline" href="/distribution">finalizing</Link>.</p>}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat l="Total employees" v={c.total} /><Stat l="Active employees" v={c.active} />
         <Stat l="Active groups" v={tx.groups} /><Stat l="Production items" v={tx.items} />
@@ -54,7 +56,7 @@ export default async function Dashboard() {
           <h3 className="mb-1 mt-4 text-sm font-semibold text-navy">On leave / absent today</h3>
           <p className="text-sm text-slate-600">{leave.length ? leave.map((l) => `${l.name} (${l.status})`).join(', ') : 'None marked'}</p></div>
         <div className="card"><h2 className="mb-3 font-semibold text-navy">Top earners (lifetime)</h2>
-          <table className="tbl"><tbody>{top.map((e) => (<tr key={e.id}><td><Link className="text-brand" href={`/employees/${e.id}`}>{e.name}</Link></td><td className="text-right">{inr(e.earned)}</td></tr>))}</tbody></table></div>
+          <table className="tbl"><tbody>{top.map((e) => (<tr key={e.id}><td><Link className="text-brand" href={`/employees/${e.id}`}>{e.name}</Link></td><td className="text-right">{inr(e.lifetime)}</td></tr>))}</tbody></table></div>
         <div className="card"><h2 className="mb-2 font-semibold text-navy">Recent production</h2><List rows={rb} /></div>
         <div className="card"><h2 className="mb-2 font-semibold text-navy">Recent advances</h2><List rows={ra} /><h2 className="mb-2 mt-4 font-semibold text-navy">Recent payments</h2><List rows={rp} /></div>
       </div>

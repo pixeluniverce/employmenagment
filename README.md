@@ -9,6 +9,21 @@ Group-wise production and piece-rate earnings. Next.js 14 + Neon Postgres + Verc
 3. Upload this folder's contents to a GitHub repo, import it in Vercel.
 4. Environment variables: `DATABASE_URL`, `ADMIN_PASSWORD`, `SESSION_SECRET` (see `.env.example`). Deploy.
 
+## Updating an existing install (keeps your data)
+Run `migrate_v2.sql` once in the Neon SQL Editor, then upload the new files to GitHub.
+
+## Update (adds app install, company profile and employee logins)
+1. Neon > SQL Editor > run `update.sql` (adds new tables only; your data is not touched).
+2. Upload these files to GitHub (replace same-named files). Vercel redeploys. No new environment variables.
+3. Log in as admin > **Settings**: add company details and upload the logo.
+4. **Employees** page > *Create logins for all employees*, print the slips and hand them out.
+   Employees sign in with their Login ID (EMP005) or mobile number, set their own password, and see only their own work, attendance, advances and payments.
+5. Install as an app: Android/Chrome/Edge show *Install app*; on iPhone use Safari > Share > Add to Home Screen.
+
+## Roles
+- **Admin**: full access (password from `ADMIN_PASSWORD`).
+- **Employee**: can open only `/me/*` (their own data). The employee id comes from a signed cookie and every query is limited to it. The server blocks employees from every admin page and action.
+
 ## Daily workflow
 1. Daily Groups & Attendance: pick date, create groups (or copy yesterday), assign employees, set attendance.
 2. Daily Production: pick group, enter items and quantities, Save (several batches allowed).
@@ -26,3 +41,6 @@ Group-wise production and piece-rate earnings. Next.js 14 + Neon Postgres + Verc
 
 ## Test the money logic
 `npm test` runs the distribution engine tests (equal split, separate groups, one worker, half day, all absent, rounding, balance).
+
+## Periods (employee goes home, comes back)
+On an employee profile, **Settle and start new period** pays the remaining balance as a final payment, saves the period under *Previous periods*, and the employee restarts at ₹0 on return. Lifetime history is kept.

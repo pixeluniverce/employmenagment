@@ -1,9 +1,11 @@
 'use client';
 import { useState } from 'react';
-import { saveWork } from '@/app/actions';
+import { useRouter } from 'next/navigation';
+import { saveWork, updateBatch } from '@/app/actions';
 
-export default function WorkForm({ groups, items }) {
-  const [rows, setRows] = useState([{ q: '', qty: '' }]);
+export default function WorkForm({ groups, items, batch }) {
+  const router = useRouter();
+  const [rows, setRows] = useState(batch ? batch.rows : [{ q: '', qty: '' }]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   const find = (q) => items.find((i) => `${i.code} – ${i.name}` === q) || items.find((i) => i.code.toLowerCase() === q.trim().toLowerCase());
@@ -18,18 +20,20 @@ export default function WorkForm({ groups, items }) {
     if (!valid.length) return setMsg({ ok: false, msg: 'Pick at least one listed item and enter a quantity.' });
     fd.set('rows', JSON.stringify(valid));
     setBusy(true);
-    const r = await saveWork(fd);
+    const r = await (batch ? updateBatch(fd) : saveWork(fd));
     setBusy(false); setMsg(r);
-    if (r.ok) setRows([{ q: '', qty: '' }]);
+    if (r.ok) { if (batch) router.push(`/work?d=${batch.date}`); else setRows([{ q: '', qty: '' }]); }
   }
-  if (!groups.length) return <div className="card text-sm text-slate-600">No open groups for this date. Create groups on the <b>Daily Groups &amp; Attendance</b> page first (finalized groups cannot take more production).</div>;
+  if (!batch && !groups.length) return <div className="card text-sm text-slate-600">No open groups for this date. Create groups on the <b>Daily Groups &amp; Attendance</b> page first (finalized groups cannot take more production).</div>;
   return (
     <form onSubmit={submit} className="card space-y-4">
+      {batch && <input type="hidden" name="id" value={batch.id} />}
       <div className="grid gap-3 md:grid-cols-2">
+        {batch ? <div><label className="lbl">Working group</label><div className="inp bg-slate-50">{batch.gname} · {batch.date}</div></div> :
         <div><label className="lbl">Working group</label>
           <select name="daily_group_id" required className="inp" defaultValue={groups.length === 1 ? groups[0].id : ''}><option value="" disabled>Select group</option>
-            {groups.map((g) => (<option key={g.id} value={g.id}>{g.name} ({g.working} working of {g.total}){+g.working === 0 ? ' - no eligible employee!' : ''}</option>))}</select></div>
-        <div><label className="lbl">Notes (optional)</label><input name="notes" className="inp" /></div>
+            {groups.map((g) => (<option key={g.id} value={g.id}>{g.name} ({g.working} working of {g.total}){+g.working === 0 ? ' - no eligible employee!' : ''}</option>))}</select></div>}
+        <div><label className="lbl">Notes (optional)</label><input name="notes" defaultValue={batch?.notes || ''} className="inp" /></div>
       </div>
       <datalist id="items">{items.map((i) => (<option key={i.id} value={`${i.code} – ${i.name}`} />))}</datalist>
       <div className="overflow-x-auto">
@@ -52,7 +56,7 @@ export default function WorkForm({ groups, items }) {
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" className="btn-o" onClick={() => setRows((x) => [...x, { q: '', qty: '' }])}>Add item row</button>
-        <button className="btn" disabled={busy}>{busy ? 'Saving…' : 'Save production'}</button>
+        <button className="btn" disabled={busy}>{busy ? 'Saving…' : batch ? 'Update production' : 'Save production'}</button>
         {msg && <span className={msg.ok ? 'text-green-700' : 'text-red-600'}>{msg.msg}</span>}
       </div>
       <p className="text-xs text-slate-500">Press Enter in a quantity box to add the next row. You can save several batches for the same group and date; they all join that group's pool. Rates are looked up and frozen on the server.</p>

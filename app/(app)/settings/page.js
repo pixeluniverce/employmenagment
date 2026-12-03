@@ -2,13 +2,18 @@ import { sql } from '@/lib/db';
 import { saveSettings } from '@/app/actions';
 import { Head } from '@/components/ui';
 import { getWeights } from '@/lib/engine';
+import { getCompany } from '@/lib/company';
+import CompanyForm from '@/components/CompanyForm';
+import InstallButton from '@/components/InstallButton';
 
-export default async function Settings() {
-  const [rows, w, logs] = await Promise.all([sql`select key, value from business_settings`, getWeights(), sql`select action, detail, created_at::text t from audit_logs order by id desc limit 25`]);
+export default async function Settings({ searchParams }) {
+  const [company, rows, w, logs] = await Promise.all([getCompany(), sql`select key, value from business_settings`, getWeights(), sql`select action, detail, created_at::text t from audit_logs order by id desc limit 25`]);
   const m = Object.fromEntries(rows.map((r) => [r.key, r.value]));
   return (
     <>
-      <Head t="Settings" />
+      <Head t="Settings"><InstallButton className="btn-o" label="Install app on this device" /></Head>
+      {searchParams.saved && <p className="mb-4 max-w-3xl rounded-xl border border-green-300 bg-green-50 p-3 text-sm text-green-800">Company details saved.</p>}
+      <CompanyForm c={company} />
       <form action={saveSettings} className="card mb-6 grid max-w-2xl gap-3 md:grid-cols-3">
         <div className="md:col-span-3"><label className="lbl">Business name</label><input name="business_name" defaultValue={m.business_name || 'Mahadev Cement Product'} className="inp" /></div>
         <div><label className="lbl">Weight: Present</label><input name="weight_present" type="number" step="0.01" min="0" defaultValue={w.Present} className="inp" /></div>

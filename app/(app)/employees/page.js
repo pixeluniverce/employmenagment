@@ -3,14 +3,24 @@ import { balances } from '@/lib/data';
 import { sql, inr, today } from '@/lib/db';
 import { addEmployee } from '@/app/actions';
 import { Head } from '@/components/ui';
+import BulkLogins from '@/components/BulkLogins';
+import { getCompany } from '@/lib/company';
 
 export default async function Employees({ searchParams }) {
   const q = (searchParams.q || '').toLowerCase(), st = searchParams.s || '';
-  const [all, groups] = await Promise.all([balances(), sql`select id, name from employee_groups where active order by name`]);
+  const [all, groups, [uf]] = await Promise.all([balances(), sql`select id, name from employee_groups where active order by name`,
+    sql`select count(*) n from daily_groups g where not g.finalized and exists (select 1 from production_batches b where b.daily_group_id=g.id)`]);
+  let have = new Set(), setup = true;
+  try { have = new Set((await sql`select employee_id from employee_logins`).map((x) => x.employee_id)); } catch { setup = false; }
+  const company = (await getCompany()).name;
+  const missing = setup ? all.filter((e) => e.active && !have.has(e.id)).length : 0;
   const rows = all.filter((e) => (!q || e.name.toLowerCase().includes(q) || e.code.toLowerCase().includes(q)) && (!st || (st === 'active') === e.active));
   return (
     <>
       <Head t="Employees" />
+      {!setup && <p className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">Employee logins are not set up yet. Run <b>update.sql</b> in Neon first.</p>}
+      <BulkLogins missing={missing} company={company} />
+      {+uf.n > 0 && <p className="mb-4 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">{uf.n} group(s) have production that is not finalized yet. Earnings appear here only after you finalize them on <Link className="underline" href="/distribution">Earnings Distribution</Link>.</p>}
       <form className="card mb-4 flex flex-wrap gap-2">
         <input name="q" defaultValue={searchParams.q} placeholder="Search by name or ID" className="inp max-w-xs" />
         <select name="s" defaultValue={st} className="inp max-w-[10rem]"><option value="">All</option><option value="active">Active</option><option value="inactive">Inactive / archived</option></select>
@@ -31,16 +41,16 @@ export default async function Employees({ searchParams }) {
       </details>
       <div className="card overflow-x-auto p-0">
         <table className="tbl">
-          <thead><tr><th>ID</th><th>Name</th><th>Mobile</th><th>Perm. group</th><th>Earnings</th><th>Advance</th><th>Paid</th><th>Balance</th><th>Status</th></tr></thead>
+          <thead><tr><th>ID</th><th>Name</th><th>Mobile</th><th>App login</th><th>Perm. group</th><th>Period</th><th>Earnings (this period)</th><th>Lifetime</th><th>Advance</th><th>Paid</th><th>Balance</th><th>Status</th></tr></thead>
           <tbody>
             {rows.map((e) => (
               <tr key={e.id}>
                 <td>{e.code}</td><td><Link className="font-medium text-brand" href={`/employees/${e.id}`}>{e.name}</Link></td>
-                <td>{e.mobile}</td><td>{e.gname || '–'}</td><td>{inr(e.earned)}</td><td>{inr(e.adv)}</td><td>{inr(e.paid)}</td>
+                <td>{e.mobile}</td><td>{have.has(e.id) ? 'Yes' : '–'}</td><td>{e.gname || '–'}</td><td>{e.cycle_no}</td><td>{inr(e.earned)}</td><td>{inr(e.lifetime)}</td><td>{inr(e.adv)}</td><td>{inr(e.paid)}</td>
                 <td className="font-medium">{inr(e.balance)}</td><td>{e.active ? 'Active' : 'Inactive'}</td>
               </tr>
             ))}
-            {!rows.length && <tr><td colSpan="9" className="py-6 text-center text-slate-500">No employees found.</td></tr>}
+            {!rows.length && <tr><td colSpan="11" className="py-6 text-center text-slate-500">No employees found.</td></tr>}
           </tbody>
         </table>
       </div>

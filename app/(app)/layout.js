@@ -1,4 +1,11 @@
 import Nav from '@/components/Nav';
-export default function AppLayout({ children }) {
-  return (<><Nav /><main className="p-4 md:ml-60 md:p-8">{children}</main></>);
+import { getCompany } from '@/lib/company';
+export default async function AppLayout({ children }) {
+  const c = await getCompany();
+  return (
+    <>
+      <Nav company={c} />
+      <div className="md:pl-60 print:pl-0"><main className="mx-auto max-w-7xl p-4 pb-24 md:p-8">{children}</main></div>
+    </>
+  );
 }

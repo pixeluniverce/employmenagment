@@ -36,7 +36,7 @@ export default async function Work({ searchParams }) {
         <table className="tbl"><thead><tr><th>Group</th><th>Items</th><th>Pieces</th><th>Amount</th><th>Notes</th><th /></tr></thead>
           <tbody>
             {batches.map((r) => (<tr key={r.id}><td>{r.gname}</td><td className="text-xs text-slate-600">{r.detail}</td><td>{Number(r.q)}</td><td>{inr(r.a)}</td><td>{r.notes}</td>
-              <td>{r.finalized ? <span className="text-xs text-slate-500">locked</span> : <form action={deleteBatch}><input type="hidden" name="id" value={r.id} /><Del /></form>}</td></tr>))}
+              <td className="whitespace-nowrap">{r.finalized ? <span className="text-xs text-slate-500">locked (reopen to edit)</span> : <><Link className="mr-3 text-sm text-brand" href={`/work/edit/${r.id}`}>Edit</Link><span className="inline-block"><form action={deleteBatch}><input type="hidden" name="id" value={r.id} /><Del /></form></span></>}</td></tr>))}
             {!batches.length && <tr><td colSpan="6" className="py-6 text-center text-slate-500">No production for this date.</td></tr>}
           </tbody></table>
       </div>
