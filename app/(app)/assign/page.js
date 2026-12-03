@@ -1,5 +1,5 @@
 import { sql, today } from '@/lib/db';
-import { createDailyGroup, deleteDailyGroup, copyPrevious } from '@/app/actions';
+import { createDailyGroup, deleteDailyGroup, copyPrevious, renameDailyGroup } from '@/app/actions';
 import { Head } from '@/components/ui';
 import AssignForm from '@/components/AssignForm';
 import Confirm from '@/components/Confirm';
@@ -32,7 +32,8 @@ export default async function Assign({ searchParams }) {
           </form>
           <form action={copyPrevious} className="mt-2"><input type="hidden" name="date" value={d} /><button className="btn-o">Copy previous day's groups and members</button></form>
           <ul className="mt-3 space-y-1 text-sm">
-            {groups.map((g) => (<li key={g.id} className="flex items-center justify-between rounded border border-slate-200 px-3 py-2"><span>{g.name} {g.is_temporary && <em className="text-slate-500">(temporary)</em>} · {g.n} employees · {g.finalized ? 'Finalized' : 'Open'}</span>
+            {groups.map((g) => (<li key={g.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 px-3 py-2"><span>{g.name} {g.is_temporary && <em className="text-slate-500">(temporary)</em>} · {g.n} employees · {g.finalized ? 'Finalized' : 'Open'}</span>
+              <form action={renameDailyGroup} className="flex gap-1"><input type="hidden" name="id" value={g.id} /><input name="name" defaultValue={g.name} required className="inp !min-h-[34px] max-w-[9rem] !py-1 text-xs" /><button className="btn-o !min-h-[34px] !px-2 !py-1 text-xs">Rename</button></form>
               {!g.finalized && <form action={deleteDailyGroup}><input type="hidden" name="id" value={g.id} /><Confirm className="text-red-600 hover:underline" msg="Delete this group for this date, including its members and production?">Delete</Confirm></form>}</li>))}
             {!groups.length && <li className="text-slate-500">No groups for this date yet. Create one above.</li>}
           </ul>

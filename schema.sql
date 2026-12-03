@@ -90,3 +90,6 @@ create table if not exists login_attempts(
   id serial primary key, username text not null, ip text, created_at timestamptz not null default now());
 create index if not exists ix_login_attempts on login_attempts(username, created_at);
 insert into business_settings(key,value) values ('company_address',''),('company_phone',''),('company_email',''),('company_gstin',''),('company_footer','') on conflict (key) do nothing;
+create table if not exists employee_photos(
+  employee_id int primary key references employees(id) on delete cascade,
+  photo text not null, v bigint not null default 0, updated_at timestamptz not null default now());

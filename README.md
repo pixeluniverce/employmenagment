@@ -20,6 +20,13 @@ Run `migrate_v2.sql` once in the Neon SQL Editor, then upload the new files to G
    Employees sign in with their Login ID (EMP005) or mobile number, set their own password, and see only their own work, attendance, advances and payments.
 5. Install as an app: Android/Chrome/Edge show *Install app*; on iPhone use Safari > Share > Add to Home Screen.
 
+## Update 2 (theme colours, app icon, employee photos, more edit options)
+1. Neon > SQL Editor > run `update_v2.sql` (one new table; nothing existing is touched).
+2. Upload the new files to GitHub. Vercel redeploys.
+3. **Settings**: click a theme colour (changes everything at once), upload the app icon, company details and logo.
+4. **Employees > open an employee**: add the profile photo. The employee sees it on their own Home and Profile screens.
+5. Everything is editable: items (all fields), advances, payments, production batches, daily group names, employees (incl. joining date).
+
 ## Roles
 - **Admin**: full access (password from `ADMIN_PASSWORD`).
 - **Employee**: can open only `/me/*` (their own data). The employee id comes from a signed cookie and every query is limited to it. The server blocks employees from every admin page and action.

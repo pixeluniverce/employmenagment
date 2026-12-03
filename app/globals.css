@@ -1,13 +1,14 @@
 @tailwind base; @tailwind components; @tailwind utilities;
 @layer base {
+  :root { --navy: 15 31 61; --brand: 37 99 235; }
   html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
   body { @apply text-slate-800 antialiased; min-height: 100dvh; background: linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%) fixed;
     font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'Helvetica Neue', sans-serif; }
 }
 @layer components {
   .card { @apply rounded-2xl border border-slate-200/80 bg-white p-4 shadow-card; }
-  .inp { @apply w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none transition focus:border-brand focus:ring-2 focus:ring-blue-200; min-height: 42px; }
-  .btn { @apply inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-blue-700 active:scale-[.98] disabled:opacity-50; min-height: 42px; }
+  .inp { @apply w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/30; min-height: 42px; }
+  .btn { @apply inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:opacity-90 active:scale-[.98] disabled:opacity-50; min-height: 42px; }
   .btn-o { @apply inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-navy transition hover:bg-slate-50 active:scale-[.98] disabled:opacity-50; min-height: 42px; }
   .tbl { @apply w-full text-left text-sm; }
   .tbl th { @apply border-b border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-slate-500 whitespace-nowrap; }

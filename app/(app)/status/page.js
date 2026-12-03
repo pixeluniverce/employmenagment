@@ -1,7 +1,7 @@
 import { sql } from '@/lib/db';
 import { Head } from '@/components/ui';
 
-const tables = ['business_settings', 'employee_groups', 'employees', 'items', 'item_rate_history', 'daily_groups', 'daily_group_members', 'production_batches', 'production_batch_items', 'employee_daily_distributions', 'employee_advances', 'employee_payments', 'employee_cycles', 'audit_logs', 'employee_logins', 'login_attempts'];
+const tables = ['business_settings', 'employee_groups', 'employees', 'items', 'item_rate_history', 'daily_groups', 'daily_group_members', 'production_batches', 'production_batch_items', 'employee_daily_distributions', 'employee_advances', 'employee_payments', 'employee_cycles', 'audit_logs', 'employee_logins', 'login_attempts', 'employee_photos'];
 
 export default async function Status() {
   const env = ['DATABASE_URL', 'ADMIN_PASSWORD', 'SESSION_SECRET'].map((k) => [k, process.env[k] ? 'set' : 'MISSING']);

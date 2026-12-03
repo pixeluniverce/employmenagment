@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { token, cookieOpts } from '@/lib/auth';
 import { signEmp, hashPw, checkPw, tempPw } from '@/lib/crypto.mjs';
+import { THEMES } from '@/lib/theme';
 import { balances } from '@/lib/data';
 import { loadGroup } from '@/lib/engine';
 import { fromPaise } from '@/lib/split.mjs';
@@ -62,7 +63,7 @@ export async function addEmployee(f) {
 }
 export async function updateEmployee(f) {
   ok();
-  await sql`update employees set name=${s(f,'name')}, mobile=${s(f,'mobile')}, address=${s(f,'address')}, notes=${s(f,'notes')},
+  await sql`update employees set joining_date=coalesce(${s(f,'joining_date') || null}::date, joining_date), name=${s(f,'name')}, mobile=${s(f,'mobile')}, address=${s(f,'address')}, notes=${s(f,'notes')},
     active=${f.get('active') === 'on'}, opening_balance=${n(f,'opening_balance')}, perm_group_id=${n(f,'perm_group_id') || null} where id=${n(f,'id')}`;
   done();
 }
@@ -328,4 +329,80 @@ export async function saveCompany(f) {
   await audit('company_saved', 'company profile updated');
   done();
   redirect('/settings?saved=1');
+}
+
+// ---------- look & feel ----------
+export async function saveTheme(f) {
+  ok();
+  const key = s(f, 'theme');
+  if (!THEMES.some((x) => x.key === key)) return;
+  await sql`insert into business_settings(key,value) values('theme',${key}) on conflict (key) do update set value=excluded.value`;
+  done();
+}
+export async function saveIcon(f) {
+  ok();
+  const icon = s(f, 'icon');
+  if (f.get('remove_icon') === 'on') await sql.transaction((t) => [t`delete from business_settings where key in ('app_icon','app_icon_v')`]);
+  else if (icon) {
+    if (!/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(icon) || icon.length > 900000) return;
+    await sql.transaction((t) => [
+      t`insert into business_settings(key,value) values('app_icon',${icon}) on conflict (key) do update set value=excluded.value`,
+      t`insert into business_settings(key,value) values('app_icon_v',${String(Date.now())}) on conflict (key) do update set value=excluded.value`,
+    ]);
+  }
+  await audit('app_icon', 'app icon changed');
+  done();
+  redirect('/settings?saved=icon');
+}
+
+// ---------- employee photo ----------
+export async function savePhoto(f) {
+  ok();
+  const id = n(f, 'id'), photo = s(f, 'photo');
+  if (!id || !/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(photo) || photo.length > 500000) redirect(`/employees/${id}`);
+  await sql`insert into employee_photos(employee_id,photo,v) values(${id},${photo},${Date.now()}) on conflict (employee_id) do update set photo=excluded.photo, v=excluded.v, updated_at=now()`;
+  done();
+  redirect(`/employees/${id}`);
+}
+export async function removePhoto(f) {
+  ok();
+  const id = n(f, 'id');
+  await sql`delete from employee_photos where employee_id=${id}`;
+  done();
+  redirect(`/employees/${id}`);
+}
+
+// ---------- more edit options ----------
+const METHODS = ['Cash', 'UPI', 'Bank'];
+export async function updateAdvance(f) {
+  ok();
+  const amt = n(f, 'amount');
+  if (amt > 0) await sql`update employee_advances set tx_date=${s(f,'date')}::date, amount=${amt}, method=${METHODS.includes(s(f,'method')) ? s(f,'method') : 'Cash'}, reference=${s(f,'reference')}, notes=${s(f,'notes')} where id=${n(f,'id')}`;
+  await audit('advance_edit', `id ${n(f, 'id')}`);
+  done(); redirect('/advances');
+}
+export async function updatePayment(f) {
+  ok();
+  const amt = n(f, 'amount');
+  if (amt > 0) await sql`update employee_payments set tx_date=${s(f,'date')}::date, amount=${amt}, method=${METHODS.includes(s(f,'method')) ? s(f,'method') : 'Cash'}, reference=${s(f,'reference')}, notes=${s(f,'notes')} where id=${n(f,'id')}`;
+  await audit('payment_edit', `id ${n(f, 'id')}`);
+  done(); redirect('/payments');
+}
+export async function updateItemFull(f) {
+  ok();
+  const id = n(f, 'id'), rate = n(f, 'rate');
+  const [cur] = await sql`select rate from items where id=${id}`;
+  let dup = false;
+  try {
+    await sql`update items set code=${s(f,'code').toUpperCase()}, name=${s(f,'name')}, description=${s(f,'description')}, unit=${s(f,'unit') || 'pcs'}, rate=${rate}, active=${f.get('active') === 'on'} where id=${id}`;
+  } catch { dup = true; }
+  if (dup) redirect(`/items/edit/${id}?err=1`);
+  if (cur && +cur.rate !== rate) await sql`insert into item_rate_history(item_id,rate) values(${id},${rate})`;
+  await audit('item_edit', `item ${id}`);
+  done(); redirect('/items');
+}
+export async function renameDailyGroup(f) {
+  ok();
+  try { await sql`update daily_groups set name=${s(f,'name')} where id=${n(f,'id')} and ${s(f,'name')} <> ''`; } catch {}
+  done();
 }

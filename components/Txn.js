@@ -4,7 +4,7 @@ import { Head } from '@/components/ui';
 import Del from '@/components/Del';
 import PrintBtn from '@/components/PrintBtn';
 
-export default function Txn({ title, rows, employees, add, del, emp, receipt, err, overpay }) {
+export default function Txn({ title, rows, employees, add, del, emp, receipt, err, overpay, base }) {
   const total = rows.reduce((s, r) => s + +r.amount, 0);
   return (
     <>
@@ -28,7 +28,7 @@ export default function Txn({ title, rows, employees, add, del, emp, receipt, er
         <table className="tbl"><thead><tr><th>Date</th><th>Employee</th><th>Method</th><th>Reference</th><th>Notes</th><th>Amount</th><th className="no-print" /></tr></thead>
           <tbody>
             {rows.map((r) => (<tr key={r.id}><td>{r.d}</td><td>{r.name}</td><td>{r.method}</td><td>{r.reference}</td><td>{r.notes}</td><td>{inr(r.amount)}</td>
-              <td className="no-print whitespace-nowrap">{receipt && <Link className="mr-3 text-sm text-brand" href={`/receipt/${r.id}`}>Receipt</Link>}<span className="inline-block"><form action={del}><input type="hidden" name="id" value={r.id} /><Del /></form></span></td></tr>))}
+              <td className="no-print whitespace-nowrap">{base && <Link className="mr-3 text-sm text-brand" href={`${base}/${r.id}`}>Edit</Link>}{receipt && <Link className="mr-3 text-sm text-brand" href={`/receipt/${r.id}`}>Receipt</Link>}<span className="inline-block"><form action={del}><input type="hidden" name="id" value={r.id} /><Del /></form></span></td></tr>))}
             {!rows.length && <tr><td colSpan="7" className="py-6 text-center text-slate-500">Nothing recorded yet.</td></tr>}
           </tbody>
           <tfoot><tr className="font-semibold"><td colSpan="5">Total</td><td>{inr(total)}</td><td className="no-print" /></tr></tfoot>

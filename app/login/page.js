@@ -12,12 +12,12 @@ export default async function Login({ searchParams }) {
   const err = MSG[searchParams.e];
   const tab = (on) => `flex-1 rounded-lg py-2 text-center text-sm font-medium transition ${on ? 'bg-white text-navy shadow' : 'text-slate-500 hover:text-navy'}`;
   return (
-    <div className="safe-top safe-bottom flex min-h-dvh items-center justify-center bg-gradient-to-br from-navy via-[#14305f] to-blue-700 p-4">
+    <div className="safe-top safe-bottom flex min-h-dvh items-center justify-center bg-gradient-to-br from-navy to-brand p-4">
       <div className="w-full max-w-sm">
         <div className="mb-5 text-center text-white">
           <Logo c={c} size={72} className="mx-auto mb-3 shadow-lg" />
           <h1 className="text-xl font-bold">{c.name}</h1>
-          <p className="text-sm text-blue-100/80">Employee Management System</p>
+          <p className="text-sm text-white/80">Employee Management System</p>
         </div>
         <div className="rounded-2xl bg-white p-5 shadow-2xl">
           <div className="mb-4 flex rounded-xl bg-slate-100 p-1">

@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { sql, inr } from '@/lib/db';
 import { addItem, importItems, updateItem, toggleItem } from '@/app/actions';
 import { Head } from '@/components/ui';
@@ -17,7 +18,7 @@ export default async function Items({ searchParams }) {
       </Head>
       <form className="card mb-4 flex gap-2"><input name="q" defaultValue={searchParams.q} placeholder="Search items" className="inp max-w-xs" /><button className="btn-o">Search</button></form>
       <div className="mb-4 grid gap-4 lg:grid-cols-2">
-        <details className="card" open={all.length === 0}>
+        <details open className="card">
           <summary className="cursor-pointer font-medium text-navy">Add one item</summary>
           <form action={addItem} className="mt-3 grid grid-cols-2 gap-3">
             <div><label className="lbl">Code</label><input name="code" required className="inp" placeholder="ITM001" /></div>
@@ -28,7 +29,7 @@ export default async function Items({ searchParams }) {
             <div><button className="btn">Save item</button></div>
           </form>
         </details>
-        <details className="card">
+        <details open className="card">
           <summary className="cursor-pointer font-medium text-navy">Bulk import (paste from Excel or CSV)</summary>
           <form action={importItems} className="mt-3 space-y-2">
             <p className="text-xs text-slate-500">One item per line: <code>CODE,Name,Rate</code>. Existing codes are skipped. In Excel, save as CSV and paste the lines here.</p>
@@ -52,7 +53,7 @@ export default async function Items({ searchParams }) {
                     <button className="btn-o">Update</button>
                   </form>
                 </td>
-                <td><form action={toggleItem}><input type="hidden" name="id" value={i.id} /><button className="text-sm text-brand">{i.active ? 'Deactivate' : 'Activate'}</button></form></td>
+                <td className="whitespace-nowrap"><Link className="mr-3 text-sm text-brand" href={`/items/edit/${i.id}`}>All details</Link><form action={toggleItem} className="inline"><input type="hidden" name="id" value={i.id} /><button className="text-sm text-brand">{i.active ? 'Deactivate' : 'Activate'}</button></form></td>
                 <td><details><summary className="cursor-pointer text-xs text-slate-500">{(h[i.id] || []).length} change(s)</summary>
                   {(h[i.id] || []).map((x, k) => (<div key={k} className="text-xs">{x.d}: {inr(x.rate)}</div>))}</details></td>
               </tr>

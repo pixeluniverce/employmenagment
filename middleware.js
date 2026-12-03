@@ -16,7 +16,7 @@ export async function middleware(req) {
   if (PUBLIC.some((x) => p === x || p.startsWith(x + '/'))) return NextResponse.next();
   const isMe = p === '/me' || p.startsWith('/me/');
   if (req.cookies.get('sess')?.value === (await adminToken())) return isMe ? NextResponse.redirect(new URL('/', req.url)) : NextResponse.next();
-  if (await empOk(req.cookies.get('esess')?.value)) return isMe ? NextResponse.next() : NextResponse.redirect(new URL('/me', req.url));
+  if (await empOk(req.cookies.get('esess')?.value)) return isMe || p.startsWith('/api/employee-photo/') ? NextResponse.next() : NextResponse.redirect(new URL('/me', req.url));
   return NextResponse.redirect(new URL('/login', req.url));
 }
 export const config = { matcher: ['/((?!_next/static|_next/image).*)'] };

@@ -3,10 +3,13 @@ import { requireEmployee } from '@/lib/me';
 import { sql, inr, today } from '@/lib/db';
 import { balances } from '@/lib/data';
 import { Pill, fd, Empty } from '@/components/me';
+import Avatar from '@/components/Avatar';
 
 export default async function MeHome({ searchParams }) {
   const me = await requireEmployee();
   const t = today(), m1 = t.slice(0, 7) + '-01';
+  let pv = '';
+  try { const [r] = await sql`select v from employee_photos where employee_id=${me.id}`; pv = r?.v || ''; } catch {}
   const [[b], [now], [mo], recent, adv, pay] = await Promise.all([
     balances(me.id),
     sql`select g.name, m.status, g.finalized from daily_group_members m join daily_groups g on g.id=m.daily_group_id where m.employee_id=${me.id} and m.work_date=${t}::date`,
@@ -18,14 +21,14 @@ export default async function MeHome({ searchParams }) {
   return (
     <div className="space-y-4">
       {searchParams.pw && <p className="rounded-xl border border-green-300 bg-green-50 p-3 text-sm text-green-800">Your new password is saved.</p>}
-      <div className="rounded-2xl bg-gradient-to-br from-navy to-blue-700 p-5 text-white shadow-card">
-        <div className="text-sm text-blue-100">Hello, {me.name}</div>
-        <div className="mt-4 text-[11px] uppercase tracking-wider text-blue-200">Balance to receive</div>
+      <div className="rounded-2xl bg-gradient-to-br from-navy to-brand p-5 text-white shadow-card">
+        <div className="flex items-center gap-3"><Avatar id={me.id} v={pv} name={me.name} size={48} className="ring-2 ring-white/40 !bg-white/20 !text-white" /><div><div className="text-xs text-white/70">Welcome</div><div className="text-lg font-semibold leading-tight">{me.name}</div></div></div>
+        <div className="mt-4 text-[11px] uppercase tracking-wider text-white/70">Balance to receive</div>
         <div className="text-4xl font-bold tracking-tight">{inr(b.balance)}</div>
         <div className="mt-4 grid grid-cols-3 gap-2 text-center">
-          {[['Earned', b.earned], ['Advance', b.adv], ['Paid', b.paid]].map(([l, v]) => (<div key={l} className="rounded-xl bg-white/10 px-2 py-2"><div className="text-[11px] text-blue-100">{l}</div><div className="text-sm font-semibold">{inr(v)}</div></div>))}
+          {[['Earned', b.earned], ['Advance', b.adv], ['Paid', b.paid]].map(([l, v]) => (<div key={l} className="rounded-xl bg-white/10 px-2 py-2"><div className="text-[11px] text-white/80">{l}</div><div className="text-sm font-semibold">{inr(v)}</div></div>))}
         </div>
-        <div className="mt-3 text-[11px] text-blue-200">Current period {b.cycle_no}{b.opening ? ` · includes opening ${inr(b.opening)}` : ''}</div>
+        <div className="mt-3 text-[11px] text-white/70">Current period {b.cycle_no}{b.opening ? ` · includes opening ${inr(b.opening)}` : ''}</div>
       </div>
       <div className="card">
         <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Today · {fd(t, true)}</div>

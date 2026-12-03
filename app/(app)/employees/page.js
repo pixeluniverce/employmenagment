@@ -4,6 +4,7 @@ import { sql, inr, today } from '@/lib/db';
 import { addEmployee } from '@/app/actions';
 import { Head } from '@/components/ui';
 import BulkLogins from '@/components/BulkLogins';
+import Avatar from '@/components/Avatar';
 import { getCompany } from '@/lib/company';
 
 export default async function Employees({ searchParams }) {
@@ -12,6 +13,8 @@ export default async function Employees({ searchParams }) {
     sql`select count(*) n from daily_groups g where not g.finalized and exists (select 1 from production_batches b where b.daily_group_id=g.id)`]);
   let have = new Set(), setup = true;
   try { have = new Set((await sql`select employee_id from employee_logins`).map((x) => x.employee_id)); } catch { setup = false; }
+  let pv = {};
+  try { pv = Object.fromEntries((await sql`select employee_id, v from employee_photos`).map((x) => [x.employee_id, x.v])); } catch {}
   const company = (await getCompany()).name;
   const missing = setup ? all.filter((e) => e.active && !have.has(e.id)).length : 0;
   const rows = all.filter((e) => (!q || e.name.toLowerCase().includes(q) || e.code.toLowerCase().includes(q)) && (!st || (st === 'active') === e.active));
@@ -26,7 +29,7 @@ export default async function Employees({ searchParams }) {
         <select name="s" defaultValue={st} className="inp max-w-[10rem]"><option value="">All</option><option value="active">Active</option><option value="inactive">Inactive / archived</option></select>
         <button className="btn-o">Search</button>
       </form>
-      <details className="card mb-4" open={all.length === 0}>
+      <details open className="card mb-4">
         <summary className="cursor-pointer font-medium text-navy">Add employee</summary>
         <form action={addEmployee} className="mt-3 grid gap-3 md:grid-cols-3">
           <div><label className="lbl">Full name</label><input name="name" required className="inp" /></div>
@@ -39,13 +42,23 @@ export default async function Employees({ searchParams }) {
           <div className="flex items-end"><button className="btn">Save employee</button></div>
         </form>
       </details>
-      <div className="card overflow-x-auto p-0">
+      <div className="space-y-3 md:hidden">
+        {rows.map((e) => (
+          <Link key={e.id} href={`/employees/${e.id}`} className="card flex items-center gap-3 !p-3 active:bg-slate-50">
+            <Avatar id={e.id} v={pv[e.id]} name={e.name} size={46} />
+            <div className="min-w-0 flex-1"><div className="truncate font-medium text-navy">{e.name}</div><div className="text-xs text-slate-500">{e.code}{e.mobile ? ` · ${e.mobile}` : ''}{!e.active ? ' · Inactive' : ''}</div></div>
+            <div className="text-right"><div className="text-[11px] text-slate-500">Balance</div><div className="font-semibold text-navy">{inr(e.balance)}</div></div>
+          </Link>
+        ))}
+        {!rows.length && <p className="text-center text-sm text-slate-500">No employees found.</p>}
+      </div>
+      <div className="card hidden overflow-x-auto p-0 md:block">
         <table className="tbl">
           <thead><tr><th>ID</th><th>Name</th><th>Mobile</th><th>App login</th><th>Perm. group</th><th>Period</th><th>Earnings (this period)</th><th>Lifetime</th><th>Advance</th><th>Paid</th><th>Balance</th><th>Status</th></tr></thead>
           <tbody>
             {rows.map((e) => (
               <tr key={e.id}>
-                <td>{e.code}</td><td><Link className="font-medium text-brand" href={`/employees/${e.id}`}>{e.name}</Link></td>
+                <td>{e.code}</td><td><Link className="flex items-center gap-2 font-medium text-brand" href={`/employees/${e.id}`}><Avatar id={e.id} v={pv[e.id]} name={e.name} size={30} />{e.name}</Link></td>
                 <td>{e.mobile}</td><td>{have.has(e.id) ? 'Yes' : '–'}</td><td>{e.gname || '–'}</td><td>{e.cycle_no}</td><td>{inr(e.earned)}</td><td>{inr(e.lifetime)}</td><td>{inr(e.adv)}</td><td>{inr(e.paid)}</td>
                 <td className="font-medium">{inr(e.balance)}</td><td>{e.active ? 'Active' : 'Inactive'}</td>
               </tr>

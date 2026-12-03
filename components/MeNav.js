@@ -4,6 +4,7 @@ import { usePathname } from 'next/navigation';
 import { logout } from '@/app/actions';
 import InstallButton from './InstallButton';
 import Logo from './Logo';
+import Avatar from './Avatar';
 
 const I = {
   home: <path d="M3 11l9-8 9 8M5 10v10h14V10" />,
@@ -15,7 +16,7 @@ const I = {
 const tabs = [['/me', 'Home', 'home'], ['/me/work', 'My Work', 'work'], ['/me/attendance', 'Attendance', 'cal'], ['/me/money', 'Money', 'money'], ['/me/statements', 'Statements', 'doc']];
 const Icon = ({ n }) => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{I[n]}</svg>;
 
-export default function MeNav({ company, user, locked }) {
+export default function MeNav({ company, user, locked, empId, photoV }) {
   const path = usePathname();
   const on = (h) => (h === '/me' ? path === '/me' : path.startsWith(h));
   return (
@@ -24,6 +25,7 @@ export default function MeNav({ company, user, locked }) {
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-2 px-4 py-2.5">
           <div className="flex min-w-0 items-center gap-2.5"><Logo c={company} size={34} /><div className="min-w-0 leading-tight"><div className="truncate text-sm font-semibold">{company.name}</div><div className="truncate text-[11px] text-slate-300">{user}</div></div></div>
           <div className="flex items-center gap-2">
+            {!locked && <Link href="/me/profile" aria-label="My profile" className="shrink-0"><Avatar id={empId} v={photoV} name={user} size={34} className="ring-2 ring-white/30 !bg-white/20 !text-white" /></Link>}
             <InstallButton className="btn-o !min-h-[36px] !px-3 !py-1 !bg-white/10 !text-white !border-white/25" label="Install" />
             <form action={logout}><button className="rounded-lg px-3 py-1.5 text-sm text-slate-200 hover:bg-white/10">Logout</button></form>
           </div>
