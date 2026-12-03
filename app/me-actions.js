@@ -6,7 +6,7 @@ import { getEmp } from '@/lib/me';
 import { cookieOpts } from '@/lib/auth';
 import { signEmp, hashPw, checkPw } from '@/lib/crypto.mjs';
 
-const s = (f, k) => String(f.get(k) ?? '');
+const s = (f, k) => String(f.get(k) ?? '').trim();
 export async function changeMyPassword(f) {
   const me = await getEmp();
   if (!me) redirect('/login');

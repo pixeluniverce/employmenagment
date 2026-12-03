@@ -36,7 +36,7 @@ export async function login(f) { // admin
   redirect('/login?t=admin&e=1');
 }
 export async function loginEmployee(f) {
-  const id = s(f, 'username').toLowerCase(), pw = String(f.get('password') ?? '');
+  const id = s(f, 'username').toLowerCase(), pw = String(f.get('password') ?? '').trim();
   if (!id || !pw || !process.env.SESSION_SECRET) redirect('/login?e=1');
   if (await blocked(id)) redirect('/login?e=2');
   let u;

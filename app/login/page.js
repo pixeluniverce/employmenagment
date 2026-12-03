@@ -3,6 +3,7 @@ import { loginEmployee, login } from '@/app/actions';
 import { getCompany } from '@/lib/company';
 import Logo from '@/components/Logo';
 import InstallButton from '@/components/InstallButton';
+import PwField from '@/components/PwField';
 export const dynamic = 'force-dynamic';
 const MSG = { 1: 'Wrong login ID or password. Please try again.', 2: 'Too many wrong attempts. Please wait 15 minutes and try again.', 3: 'Employee login is not set up yet. Please ask the admin.' };
 
@@ -33,7 +34,7 @@ export default async function Login({ searchParams }) {
           ) : (
             <form action={loginEmployee} className="space-y-3">
               <div><label className="lbl">Login ID or mobile number</label><input name="username" className="inp" autoFocus required autoCapitalize="none" autoComplete="username" placeholder="EMP005" /></div>
-              <div><label className="lbl">Password</label><input name="password" type="password" className="inp" required autoComplete="current-password" /></div>
+              <PwField label="Password" name="password" autoComplete="current-password" />
               {err && <p className="rounded-lg bg-red-50 p-2 text-sm text-red-700">{err}</p>}
               <button className="btn w-full">Sign in</button>
               <p className="text-center text-xs text-slate-500">Forgot your password? Ask the admin to reset it.</p>
